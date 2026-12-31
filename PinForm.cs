@@ -1,18 +1,19 @@
-﻿using System;
+using System;
 using System.Windows.Forms;
 
 namespace ATM
 {
     public partial class PinForm : Form
     {
-        private AtmMachine atmMachine;
-        private String accountNumber;
+        private readonly AtmMachine atmMachine;
+        private readonly String accountNumber;
 
         public PinForm(AtmMachine atmMachine, String accountNumber)
         {
             this.atmMachine = atmMachine;
             this.accountNumber = accountNumber;
             InitializeComponent();
+            TextBoxPin.UseSystemPasswordChar = true;
         }
 
         private void NumberButton_Click(object sender, EventArgs e)
@@ -22,8 +23,7 @@ namespace ATM
 
         private void buttonCancel_Click(object sender, EventArgs e)
         {
-            Hide();
-            new AccountForm(atmMachine).Show(); //reopen previous form
+            Close();
         }
 
         private void buttonClear_Click(object sender, EventArgs e)
@@ -33,24 +33,20 @@ namespace ATM
 
         private void buttonEnter_Click(object sender, EventArgs e)
         {
-            if (!Bank.isDataRace && Bank.currentAccountNum == accountNumber) //open correct form depending on whether account inputs are correct
+            var result = atmMachine.SignIn(accountNumber, TextBoxPin.Text);
+            TextBoxPin.Clear();
+            if (result == LoginResult.Success)
             {
-                Bank.AtmControl.WaitOne();  //decrement semaphore thread number - needs to be released when transactions are complete with Release()
-            }
-            else Bank.currentAccountNum = accountNumber;
-
-            if (atmMachine.getAccount(accountNumber, TextBoxPin.Text) < 0)
-            {
-                Hide();
-                new AccountForm(atmMachine).Show();
-            }
-            else
-            {
-                Hide();
-                new OptionForm(atmMachine).Show();
+                DialogResult = DialogResult.OK;
+                return;
             }
 
-            atmMachine.localBalance = atmMachine.activeAccount.getBalance();
+            MessageBox.Show(this, result switch
+            {
+                LoginResult.Busy => "This account is in use. Return the card at the other ATM and retry.",
+                LoginResult.Blocked => "Account blocked. Restart this demo to reset the accounts.",
+                _ => "Invalid account or PIN."
+            }, "Sign-in failed");
         }
 
         private void PinForm_Load(object sender, EventArgs e)

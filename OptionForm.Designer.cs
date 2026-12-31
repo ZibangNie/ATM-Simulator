@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 
 namespace ATM
 {
@@ -202,8 +202,6 @@ namespace ATM
             button3.UseVisualStyleBackColor = true;
             button3.Click += button3_Click;
 
-            var instance3 = ClassInFile2.SharedInstance;
-            textBox1.Text = instance3.a;
             // 
             // button2
             // 
@@ -217,8 +215,6 @@ namespace ATM
             button2.UseVisualStyleBackColor = true;
             button2.Click += button2_Click;
 
-            var instance2 = ClassInFile2.SharedInstance;
-            textBox1.Text = instance2.a;
             // 
             // button1
             // 
@@ -232,8 +228,6 @@ namespace ATM
             button1.UseVisualStyleBackColor = true;
             button1.Click += button1_Click;
 
-            var instance1 = ClassInFile2.SharedInstance;
-            textBox1.Text = instance1.a;
             // 
             // labelOptions
             // 
@@ -270,8 +264,6 @@ namespace ATM
             textBox1.TabIndex = 30;
             textBox1.Text = "\r\n";
             textBox1.TextChanged += textBox1_TextChanged_1;
-            var instance = ClassInFile2.SharedInstance;
-            textBox1.Text = instance.a;
             // 
             // OptionForm
             // 

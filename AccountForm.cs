@@ -1,4 +1,4 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
@@ -13,7 +13,7 @@ namespace ATM
     public partial class AccountForm : Form
     {
 
-        private AtmMachine atmMachine;
+        private readonly AtmMachine atmMachine;
 
         public AccountForm(AtmMachine atmMachine)
         {
@@ -38,13 +38,24 @@ namespace ATM
 
         private void buttonEnter_Click(object sender, EventArgs e)
         {
-            Hide();
-            new PinForm(atmMachine, TextBoxAcc.Text).Show(); //reopen previous form
+            using var pin = new PinForm(atmMachine, TextBoxAcc.Text.Trim());
+            TextBoxAcc.Clear();
+            try
+            {
+                if (pin.ShowDialog(this) != DialogResult.OK) return;
+                using var options = new OptionForm(atmMachine);
+                options.ShowDialog(this);
+            }
+            finally
+            {
+                // Closing the options window also ends the session.
+                atmMachine.Cancel();
+            }
         }
 
         private void buttonCancel_Click(object sender, EventArgs e)
         {
-            Hide();
+            Close();
         }
 
         private void TextBoxAcc_TextChanged(object sender, EventArgs e)

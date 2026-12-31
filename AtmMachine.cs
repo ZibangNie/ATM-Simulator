@@ -1,56 +1,65 @@
-﻿using System;
+using System;
 
-namespace ATM
+namespace ATM;
+
+public enum LoginResult { Success, Invalid, Blocked, Busy }
+
+// Each terminal owns its own session. Only Account is shared between UI threads.
+public sealed class AtmMachine : IDisposable
 {
-    public class AtmMachine
+    private readonly Account[] accounts;
+    private readonly bool exclusive;
+    private Account? active;
+    private int pending;
+    public int LocalBalance { get; private set; }
+
+    public AtmMachine(Account[] accounts, bool exclusive)
     {
-        private Account[] ac;
-        public Account activeAccount = null;
-        public int localBalance;
-        public int amountToWithdraw = 0;
-
-        public AtmMachine(Account[] ac)
-        {
-            this.ac = ac;
-            this.launchForm();
-        }
-
-        public void launchForm()
-        {
-            var atm = new AccountForm(this);
-            System.Windows.Forms.Application.Run(atm); //launches account form
-        }
-
-        /*
-         * Get account index in array based on accountnumber and pin.
-         * Locks account after too many attempts (3)
-         * If one of the inputs is incorrect, a default value (-1) is returned
-         */
-        public int getAccount(String accountNumber, String pin)
-        {
-            int index = -1;
-            for (int i = 0; i < this.ac.Length; i++)
-            {
-                if (ac[i].getAccountNum().ToString() == accountNumber)
-                {
-                    index = i;
-                }
-            }
-
-            if (index >= 0)
-            {
-                if (!ac[index].checkPin(pin))
-                {
-                    return -1;
-                }
-            }
-
-            if (index >= 0)
-            {
-                activeAccount = ac[index];
-            }
-
-            return index;
-        }
+        this.accounts = accounts;
+        this.exclusive = exclusive;
     }
+
+    public LoginResult SignIn(string number, string pin)
+    {
+        if (active != null) return LoginResult.Busy;
+        var account = Array.Find(accounts, a => a.getAccountNum().ToString() == number);
+        if (account == null) return LoginResult.Invalid;
+        var result = account.TryOpen(pin, exclusive, out int opening);
+        if (result == LoginResult.Success)
+        {
+            active = account;
+            LocalBalance = opening;
+            pending = 0;
+        }
+        return result;
+    }
+
+    public bool TryWithdraw(int amount)
+    {
+        if (active == null || amount <= 0 || amount > LocalBalance) return false;
+        pending += amount;
+        LocalBalance -= amount;
+        return true;
+    }
+
+    public bool ReturnCard()
+    {
+        if (active == null) return false;
+        try
+        {
+            // A second terminal may have committed since this snapshot was taken.
+            return pending == 0 || active.decrementBalance(pending);
+        }
+        finally { Cancel(); }
+    }
+
+    public void Cancel()
+    {
+        if (exclusive) active?.ReleaseReservation();
+        active = null;
+        pending = 0;
+        LocalBalance = 0;
+    }
+
+    public void Dispose() => Cancel();
 }

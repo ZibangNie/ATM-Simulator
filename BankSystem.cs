@@ -1,67 +1,81 @@
-﻿using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
-using System.Windows.Forms;
+using System;
 using System.Threading;
+using System.Windows.Forms;
 
-namespace ATM
+namespace ATM;
+
+public partial class BankSystem : Form
 {
-    public partial class BankSystem : Form
+    private readonly Account[] accounts = {
+        new Account(300, 1111, 111111),
+        new Account(750, 2222, 222222),
+        new Account(3000, 3333, 333333)
+    };
+    private readonly CancellationTokenSource shutdown = new();
+    private bool exclusive = true;
+    private int running;
+
+    public BankSystem() => InitializeComponent();
+
+    private void Form1_Load(object sender, EventArgs e) { }
+    private void buttonRace_Click(object sender, EventArgs e) => exclusive = false;
+    private void buttonNonRace_Click(object sender, EventArgs e) => exclusive = true;
+    private void buttonExit_Click(object sender, EventArgs e) => Close();
+
+    private void buttonLaunchATM_Click(object sender, EventArgs e)
     {
-        private Thread ATM1, ATM2;
-        public Account[] ac = new Account[3];
-        public Account currentAccountNum;   //use this in combination with the AtmControl semaphore
-
-        public BankSystem()
+        if (running != 0) return;
+        buttonRace.Enabled = buttonNonRace.Enabled = buttonLaunchATM.Enabled = false;
+        running = 2;
+        var context = SynchronizationContext.Current!;
+        var token = shutdown.Token;
+        var mode = exclusive;
+        for (int i = 1; i <= 2; i++)
         {
-            InitializeComponent();
-
-            ac[0] = new Account(300, 1111, 111111);
-            ac[1] = new Account(750, 2222, 222222);
-            ac[2] = new Account(3000, 3333, 333333);
+            int id = i;
+            var worker = new Thread(() =>
+            {
+                try
+                {
+                    using var machine = new AtmMachine(accounts, mode);
+                    using var window = new AccountForm(machine) { Text = $"ATM {id}" };
+                    window.Shown += (_, _) => {
+                        if (token.IsCancellationRequested) window.Close();
+                    };
+                    using var registration = token.Register(() =>
+                    {
+                        if (!window.IsHandleCreated || window.IsDisposed) return;
+                        try { window.BeginInvoke(new Action(Application.ExitThread)); }
+                        catch (InvalidOperationException) { /* Window already closed. */ }
+                    });
+                    if (!token.IsCancellationRequested) Application.Run(window);
+                }
+                finally
+                {
+                    context.Post(_ => TerminalClosed(), null);
+                }
+            }) { IsBackground = true };
+            worker.SetApartmentState(ApartmentState.STA);
+            worker.Start();
         }
+    }
 
-        private void Form1_Load(object sender, EventArgs e)
+    private void TerminalClosed()
+    {
+        if (--running != 0) return;
+        if (shutdown.IsCancellationRequested) Close();
+        else buttonRace.Enabled = buttonNonRace.Enabled = buttonLaunchATM.Enabled = true;
+    }
+
+    protected override void OnFormClosing(FormClosingEventArgs e)
+    {
+        base.OnFormClosing(e);
+        if (e.Cancel) return;
+        if (running > 0)
         {
-
+            e.Cancel = true;
+            shutdown.Cancel();
         }
-
-        private void InitAtm()
-        {
-            var atm = new AtmMachine(ac);
-            atm.launchForm();
-        }
-
-        private void buttonLaunchATM_Click(object sender, EventArgs e)
-        {
-            ATM1 = new Thread(new ThreadStart(InitAtm)); //creating a thread
-            ATM1.Start();
-
-            ATM2 = new Thread(new ThreadStart(InitAtm));
-            ATM2.Start();
-        }
-
-        private void buttonExit_Click(object sender, EventArgs e)
-        {
-            ATM1.Abort(); //correctly stopping threads to not create memory leaks
-            ATM2.Abort();
-            
-            Application.Exit();
-        }
-
-        private void buttonRace_Click(object sender, EventArgs e)
-        {
-            Bank.isDataRace = true;
-        }
-
-        private void buttonNonRace_Click(object sender, EventArgs e)
-        {
-            Bank.isDataRace = false;
-        }
+        else shutdown.Dispose();
     }
 }
